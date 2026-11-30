@@ -1,5 +1,6 @@
 #include "adbsat/core.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -65,5 +66,23 @@ int main(int argc, char** argv) {
   auto shadowed=shadow_solver.compute(p,{-1,0,0});
   close(shadowed.drag,0.0,1e-13,"shadowed drag");
   if(shadowed.shadowed_panel_count!=1) throw std::runtime_error("shadow count mismatch");
+
+  // Shadowing must not depend on the length unit: the same two panels scaled down to
+  // 0.1 mm, with the occluder also tilted to near-grazing incidence (|cos| = 0.01).
+  for (const double scale : {1.0, 1.0e-2, 1.0e-4}) {
+    for (const double tilt : {0.0, 100.0}) {  // x-offset per unit z of the occluder plane
+      auto vec=[&](double x,double y,double z){return std::array<double,3>{scale*x,scale*y,scale*z};};
+      auto put=[](auto& dst,const std::array<double,3>& src){for(int k=0;k<3;++k) dst[k]=src[k];};
+      const double nl=std::sqrt(1.0+tilt*tilt);
+      adbsat::PanelHost a{0.5*scale*scale,{1,0,0},{0,0,0}};
+      put(a.vertex0,vec(0,-1,-1)); put(a.vertex1,vec(0,1,-1)); put(a.vertex2,vec(0,0,1)); a.has_vertices=true;
+      adbsat::PanelHost b{0.5*scale*scale,{-1.0/nl,0,tilt/nl},{scale,0,0}};
+      const double x0=tilt+1.0;
+      put(b.vertex0,vec(x0-tilt,-1,-1)); put(b.vertex1,vec(x0+tilt,0,1)); put(b.vertex2,vec(x0-tilt,1,-1)); b.has_vertices=true;
+      adbsat::Solver sv({a,b}); p.reference_area=0.5*scale*scale;
+      const auto r=sv.compute(p,{-1,0,0});
+      if(r.shadowed_panel_count!=1) throw std::runtime_error("shadowing depends on the length unit or misses a grazing occluder");
+    }
+  }
   std::cout << "PASS backend=" << Kokkos::DefaultExecutionSpace::name() << '\n';
 }

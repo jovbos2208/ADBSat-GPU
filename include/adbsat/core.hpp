@@ -36,7 +36,7 @@ struct Parameters {
   double reference_area = 1.0;
   double reference_length = 1.0;
   bool enable_shadowing = false;
-  double shadow_epsilon = 1.0e-7;
+  double shadow_epsilon = 1.0e-7;  // dimensionless, relative to the occluder size
 };
 
 struct PanelHost {

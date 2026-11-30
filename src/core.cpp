@@ -26,9 +26,8 @@ KOKKOS_INLINE_FUNCTION
 bool ray_box(const double ox, const double oy, const double oz,
              const double dx, const double dy, const double dz,
              const Kokkos::View<double*[3]>& bmin,
-             const Kokkos::View<double*[3]>& bmax, const int node,
-             const double eps) {
-  double tmin = eps, tmax = 1.0e300;
+             const Kokkos::View<double*[3]>& bmax, const int node) {
+  double tmin = 0.0, tmax = 1.0e300;
   const double origin[3] = {ox, oy, oz};
   const double dir[3] = {dx, dy, dz};
   for (int axis=0; axis<3; ++axis) {
@@ -57,7 +56,11 @@ bool ray_triangle(const double ox, const double oy, const double oz,
   const double e2x=v2(tri,0)-v0(tri,0), e2y=v2(tri,1)-v0(tri,1), e2z=v2(tri,2)-v0(tri,2);
   const double px=dy*e2z-dz*e2y, py=dz*e2x-dx*e2z, pz=dx*e2y-dy*e2x;
   const double det=e1x*px+e1y*py+e1z*pz;
-  if (fabs(det)<eps) return false;
+  // eps is dimensionless: det = -dot(d, e1 x e2) is an area, so it is compared with
+  // |e1 x e2|. An absolute bound would drop small or grazing triangles (unit dependent).
+  const double gx=e1y*e2z-e1z*e2y, gy=e1z*e2x-e1x*e2z, gz=e1x*e2y-e1y*e2x;
+  const double twice_area=sqrt(gx*gx+gy*gy+gz*gz);
+  if (fabs(det)<=eps*twice_area) return false;
   const double inv=1.0/det;
   const double tx=ox-v0(tri,0), ty=oy-v0(tri,1), tz=oz-v0(tri,2);
   const double u=(tx*px+ty*py+tz*pz)*inv;
@@ -66,7 +69,7 @@ bool ray_triangle(const double ox, const double oy, const double oz,
   const double v=(dx*qx+dy*qy+dz*qz)*inv;
   if (v<0.0 || u+v>=1.0) return false; // match the Python/MATLAB open third edge
   const double t=(e2x*qx+e2y*qy+e2z*qz)*inv;
-  return t>eps;
+  return t>eps*sqrt(twice_area);  // hit distance relative to the triangle size
 }
 
 KOKKOS_INLINE_FUNCTION
@@ -317,7 +320,7 @@ Result Solver::compute(const Parameters& p, const std::array<double, 3>& flow, b
         int stack[64]; int top=0; stack[top++]=0;
         while(top>0 && !shadowed) {
           const int node=stack[--top];
-          if(!ray_box(centers(i,0),centers(i,1),centers(i,2),dx,dy,dz,bmin,bmax,node,p.shadow_epsilon)) continue;
+          if(!ray_box(centers(i,0),centers(i,1),centers(i,2),dx,dy,dz,bmin,bmax,node)) continue;
           if(bcount(node)>0) {
             for(int q=0;q<bcount(node) && !shadowed;++q) {
               const int tri=bstart(node)+q, other=tpanel(tri);
